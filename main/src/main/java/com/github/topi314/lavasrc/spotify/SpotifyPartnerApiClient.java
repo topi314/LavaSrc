@@ -492,30 +492,12 @@ public class SpotifyPartnerApiClient {
 			previewUrl = track.get("previews").get("audioPreviews").get("items").values().get(0).get("url").text();
 		}
 
-		String artistUrl = null;
-		String artistArtworkUrl = null;
-		if (track.get("artists") != null && track.get("artists").get("items") != null && !track.get("artists").get("items").values().isEmpty()) {
-			var artist = track.get("artists").get("items").values().get(0);
-			if (artist.get("uri") != null) {
-				artistUrl = "https://open.spotify.com/artist/" + artist.get("uri").text().replace("spotify:artist:", "");
-			}
-			if (artist.get("visuals") != null && artist.get("visuals").get("avatarImage") != null && artist.get("visuals").get("avatarImage").get("sources") != null && !artist.get("visuals").get("avatarImage").get("sources").values().isEmpty()) {
-				var best = artist.get("visuals").get("avatarImage").get("sources").values().get(0);
-				for (var src : artist.get("visuals").get("avatarImage").get("sources").values()) {
-					if (src.get("height").asLong(0) > best.get("height").asLong(0)) {
-						best = src;
-					}
-				}
-				artistArtworkUrl = best.get("url").text();
-			}
-		}
-
 		return new SpotifyAudioTrack(
 			new AudioTrackInfo(title, author, preview ? PREVIEW_LENGTH : length, identifier, false, uri, artworkUrl, isrc),
 			albumName,
 			albumUrl,
-			artistUrl,
-			artistArtworkUrl,
+			parseArtistUrl(artistsJson),
+			parseArtistArtworkUrl(artistsJson),
 			previewUrl,
 			preview,
 			sourceManager
@@ -575,8 +557,8 @@ public class SpotifyPartnerApiClient {
 			new AudioTrackInfo(title, author, preview ? PREVIEW_LENGTH : length, identifier, false, uri, artworkUrl, isrc),
 			albumName,
 			albumUrl,
-			null,
-			null,
+			parseArtistUrl(artistsJson),
+			parseArtistArtworkUrl(artistsJson),
 			null,
 			preview,
 			sourceManager
@@ -598,7 +580,8 @@ public class SpotifyPartnerApiClient {
 			length = trackData.get("duration_ms").asLong(0);
 		}
 
-		var author = trackData.get("artists").get("items").values().stream()
+		var artistsJson = trackData.get("artists").get("items");
+		var author = artistsJson.values().stream()
 			.map(m -> m.get("profile").get("name").text())
 			.filter(Objects::nonNull)
 			.collect(Collectors.joining(", "));
@@ -632,12 +615,48 @@ public class SpotifyPartnerApiClient {
 			new AudioTrackInfo(title, author, length, identifier, false, uri, artworkUrl, isrc),
 			albumName,
 			albumUrl,
-			null,
-			null,
+			parseArtistUrl(artistsJson),
+			parseArtistArtworkUrl(artistsJson),
 			null,
 			preview,
 			sourceManager
 		);
+	}
+
+	/**
+	 * Returns the Spotify URL of the first artist in the given artist items, or null if there is none.
+	 */
+	@Nullable
+	private static String parseArtistUrl(JsonBrowser artistsJson) {
+		if (!artistsJson.isList() || artistsJson.values().isEmpty()) {
+			return null;
+		}
+		var artistUri = artistsJson.values().get(0).get("uri").text();
+		if (isNullOrBlank(artistUri)) {
+			return null;
+		}
+		return "https://open.spotify.com/artist/" + artistUri.replace("spotify:artist:", "");
+	}
+
+	/**
+	 * Returns the largest avatar image of the first artist in the given artist items, or null if there is none.
+	 */
+	@Nullable
+	private static String parseArtistArtworkUrl(JsonBrowser artistsJson) {
+		if (!artistsJson.isList() || artistsJson.values().isEmpty()) {
+			return null;
+		}
+		var sources = artistsJson.values().get(0).get("visuals").get("avatarImage").get("sources");
+		if (!sources.isList() || sources.values().isEmpty()) {
+			return null;
+		}
+		var best = sources.values().get(0);
+		for (var source : sources.values()) {
+			if (source.get("height").asLong(0) > best.get("height").asLong(0)) {
+				best = source;
+			}
+		}
+		return best.get("url").text();
 	}
 
 	@NotNull
