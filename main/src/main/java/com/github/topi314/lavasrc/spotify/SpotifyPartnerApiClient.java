@@ -43,11 +43,15 @@ public class SpotifyPartnerApiClient {
 	}
 
 	private HttpPost createBaseRequest(SpotifyRequestPayload payload) throws IOException {
+		return this.createBaseRequest(payload, null);
+	}
+
+	private HttpPost createBaseRequest(SpotifyRequestPayload payload, @Nullable String accessToken) throws IOException {
 		var request = new HttpPost(PARTNER_API_BASE);
 
 		request.setHeader("User-Agent", USER_AGENT);
 		request.setHeader("Content-Type", "application/json");
-		request.setHeader("Authorization", "Bearer " + this.tokenTracker.getAnonymousAccessToken());
+		request.setHeader("Authorization", "Bearer " + (accessToken != null ? accessToken : this.tokenTracker.getAnonymousAccessToken()));
 		request.setHeader("Spotify-App-Version", "1.2.80.289.gd6b01cc3");
 		request.setHeader("Referer", "https://open.spotify.com/");
 
@@ -190,14 +194,14 @@ public class SpotifyPartnerApiClient {
 		return this.parsePartnerTrack(trackData, preview, null, sourceManager);
 	}
 
-	public JsonBrowser getPlaylist(String uri, int offset, int limit) throws IOException {
-		var request = createBaseRequest(SpotifyRequestPayload.forPlaylist(uri, offset, limit));
+	public JsonBrowser getPlaylist(String uri, int offset, int limit, @Nullable String accessToken) throws IOException {
+		var request = createBaseRequest(SpotifyRequestPayload.forPlaylist(uri, offset, limit), accessToken);
 		return LavaSrcTools.fetchResponseAsJson(httpInterface, request);
 	}
 
 	@Nullable
-	public JsonBrowser getPlaylistV2(String playlistId, int offset, int limit) throws IOException {
-		var json = this.getPlaylist("spotify:playlist:" + playlistId, offset, limit);
+	public JsonBrowser getPlaylistV2(String playlistId, int offset, int limit, @Nullable String accessToken) throws IOException {
+		var json = this.getPlaylist("spotify:playlist:" + playlistId, offset, limit, accessToken);
 		if (json == null) {
 			return null;
 		}
@@ -221,8 +225,8 @@ public class SpotifyPartnerApiClient {
 		return items;
 	}
 
-	public AudioItem loadPartnerPlaylist(String id, boolean preview, int limit, SpotifySourceManager sourceManager) throws IOException {
-		var playlistData = this.getPlaylistV2(id, 0, limit);
+	public AudioItem loadPartnerPlaylist(String id, boolean preview, int limit, SpotifySourceManager sourceManager, @Nullable String accessToken) throws IOException {
+		var playlistData = this.getPlaylistV2(id, 0, limit, accessToken);
 		if (playlistData == null) {
 			return AudioReference.NO_TRACK;
 		}
