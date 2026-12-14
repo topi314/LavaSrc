@@ -301,8 +301,12 @@ public class SpotifySourceManager extends MirroringAudioSourceManager implements
 	}
 
 	public JsonBrowser getJson(String uri) throws IOException {
+		return this.getJson(uri, null);
+	}
+
+	public JsonBrowser getJson(String uri, @Nullable String accessToken) throws IOException {
 		var request = new HttpGet(uri);
-		request.addHeader("Authorization", "Bearer " + this.tokenTracker.getAccessToken(false));
+		request.addHeader("Authorization", "Bearer " + (accessToken != null ? accessToken : this.tokenTracker.getAccessToken(false)));
 		return LavaSrcTools.fetchResponseAsJson(this.httpInterfaceManager.getInterface(), request);
 	}
 
@@ -528,10 +532,25 @@ public class SpotifySourceManager extends MirroringAudioSourceManager implements
 			json.get("artists").index(0).get("name").text(), (int) json.get("total_tracks").asLong(0));
 	}
 
+	@Nullable
+	private String getPlaylistAccessToken(String id) throws IOException {
+		if (!id.startsWith("37i9dQZ")) {
+			return null;
+		}
+
+		if (!this.tokenTracker.hasValidAccountCredentials()) {
+			throw new FriendlyException("Spotify generated playlists are no longer accessible via anonymous tokens, spDc is required.", FriendlyException.Severity.COMMON, null);
+		}
+
+		return this.tokenTracker.getAccountAccessToken();
+	}
+
 	public AudioItem getPlaylist(String id, boolean preview) throws IOException {
+		var accessToken = this.getPlaylistAccessToken(id);
+
 		if (this.preferPartnerApi) {
 			try {
-				var playlist = this.partnerApiClient.loadPartnerPlaylist(id, preview, Math.max(1, this.playlistPageLimit) * PLAYLIST_MAX_PAGE_ITEMS, this);
+				var playlist = this.partnerApiClient.loadPartnerPlaylist(id, preview, Math.max(1, this.playlistPageLimit) * PLAYLIST_MAX_PAGE_ITEMS, this, accessToken);
 				if (playlist != AudioReference.NO_TRACK) {
 					return playlist;
 				}
@@ -540,11 +559,7 @@ public class SpotifySourceManager extends MirroringAudioSourceManager implements
 			}
 		}
 
-		if (id.startsWith("37i9dQZ")) {
-			throw new FriendlyException("Spotify generated playlists are no longer accessible via anonymous tokens.", FriendlyException.Severity.COMMON, null);
-		}
-
-		JsonBrowser json = this.getJson(API_BASE + "playlists/" + id);
+		JsonBrowser json = this.getJson(API_BASE + "playlists/" + id, accessToken);
 
 		if (json == null) {
 			return AudioReference.NO_TRACK;
@@ -555,7 +570,7 @@ public class SpotifySourceManager extends MirroringAudioSourceManager implements
 		var offset = 0;
 		var pages = 0;
 		do {
-			page = this.getJson(API_BASE + "playlists/" + id + "/items?limit=" + PLAYLIST_MAX_PAGE_ITEMS + "&offset=" + offset);
+			page = this.getJson(API_BASE + "playlists/" + id + "/items?limit=" + PLAYLIST_MAX_PAGE_ITEMS + "&offset=" + offset, accessToken);
 			offset += PLAYLIST_MAX_PAGE_ITEMS;
 
 			for (var value : page.get("items").values()) {
